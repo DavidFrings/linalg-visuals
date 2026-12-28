@@ -21,6 +21,7 @@ Matrices: separate rows with `;` and entries with spaces, for example `"1 -1/2; 
 |---|---|---|
 | `lgs` | A b | Linear system as equations and as augmented matrix |
 | `gauss` | A [b] | Gaussian elimination, with b up to the solution; `--rref` for the reduced form |
+| `rechenweg` | A b | Complete solution of A x = b as written in an exam, with equations and check; `--methode lu` goes through P A = L U |
 | `matvec` | A x | Matrix times vector; `--sicht spalte` for the column view |
 | `matmul` | A B | Matrix times matrix |
 | `inverse` | A | Inverse from (A \| I), with check |
@@ -48,6 +49,8 @@ Matrices: separate rows with `;` and entries with spaces, for example `"1 -1/2; 
 | `--schritt 2`, `--schritt 1-3` | Show only this step or range; 0 is the task itself |
 | `--offen` | Keep results hidden, without a reveal button |
 | `--fertig` | Show the results right away |
+| `--selbst` | Practice mode: type in your own results, the next step opens once they are correct. After two wrong tries there is a button that shows the solution |
+| `--alles` | Show all steps below each other |
 | `--titel "…"` | Set your own title |
 
 ## Free pictures
@@ -65,6 +68,13 @@ blau: Text in a box
 x = [4; 9]</pre>
 ```
 
+Lines that start with `&` are equations, aligned at `=`. A name before a colon and a note after `|` are optional:
+
+```
+& Row 2: x₂ + 2 · 1 = 3 | − 2
+& x₂ = ?1
+```
+
 `---` starts the next step. Box colors are written as `blau:` and so on, with German color names.
 
 ## Styling
@@ -77,6 +87,15 @@ Colors come from the surrounding page:
 - Text: classes `t`, `th`, `ts`
 - Lines: class `arr`
 - CSS variables such as `--text-primary`, `--text-accent` and `--border`
+
+## Overview as PDF
+
+[`overview/overview.js`](overview/overview.js) turns a list of commands and short notes into a PDF with all steps solved, for revising. It needs Node.js and Playwright:
+
+```sh
+npm install playwright
+node overview/overview.js overview/example.json overview.pdf
+```
 
 ## Printable worksheets
 

@@ -357,9 +357,16 @@ function flow(items, avail) {
       const last = cur[cur.length - 1];
       // an operator at the line end moves to the next line
       const carry = cur.length > 1 && OPS.includes(last.s) ? [cur.pop()] : [];
+      if (it instanceof Mat && last.s === '=') {  // keep a name such as "P · A =" together with its matrix
+        while (cur.length > 1 && cur[cur.length - 1] instanceof Wort && !OPS.includes(cur[cur.length - 1].s)) {
+          carry.unshift(cur.pop());
+          if (cur.length > 1 && cur[cur.length - 1].s === '·' && cur[cur.length - 2] instanceof Wort) carry.unshift(cur.pop()); else break;
+        }
+      }
       lines.push(cur);
       cur = carry;
-      w = carry.reduce((t, c) => t + c.w, 0);
+      w = carry.reduce((t, c) => t + c.w + 6, -6);
+      if (!carry.length) w = 0;
     }
     w += it.w + (cur.length ? 6 : 0);
     cur.push(it);
@@ -375,7 +382,7 @@ class Zeile {
     this.mitte = mitte;
     this.size = size;
     this.items = [].concat(items instanceof Mat ? [items] : items).flatMap(it => {
-      if (it instanceof Mat) return [it];
+      if (it instanceof Mat || it instanceof Pfeil) return [it];
       if (it && it.farbe) return split(it.text).map(w => new Wort(w, it.farbe, true, size));
       return split(it).map(w => new Wort(w, color, bold, size));
     });
@@ -412,6 +419,50 @@ class Kasten {
   }
 }
 const K = (farbe, zeilen) => new Kasten(farbe, zeilen);
+
+/** Arrow with the row operations above it, stands between two matrices. */
+class Pfeil {
+  constructor(ops) {
+    this.ops = ops.map(t => new Wort(t.replace(/ /g, '\u00a0'), 'ts', false, 13));
+    this.w = Math.max(40, ...this.ops.map(o => o.w)) + 8;
+    this.hoch = this.ops.reduce((t, o) => t + o.h, 0);
+    this.h = 2 * this.hoch + 14;  // symmetric, so that the arrow itself is on the center line
+  }
+  draw(cv, x, y) {
+    let yy = y - this.hoch - 6;
+    for (const o of this.ops) { o.draw(cv, x + (this.w - o.w) / 2, yy + o.h / 2); yy += o.h; }
+    cv.line([[x + 2, y], [x + this.w - 2, y]], 'text', 1.2);
+    cv.line([[x + this.w - 8, y - 4], [x + this.w - 2, y], [x + this.w - 8, y + 4]], 'text', 1.2);
+  }
+}
+
+/** Equations below each other with aligned "=". Rows: {name, l, r, note, soll}; name starts a new group. */
+class Gls {
+  constructor(rows) {
+    // each unknown keeps its own color
+    const worte = t => split(t).map(w => { const m = /[xyc]([₁-₉])$/.exec(w); return new Wort(w, m ? ['blau', 'gruen', 'lila', 'rosa', 'gelb'][(LOW.indexOf(m[1]) - 1) % 5] : null, false, 16); });
+    const breite = a => a.reduce((t, w) => t + w.w + 6, a.length ? -6 : 0);
+    this.rows = rows.map(z => {
+      const l = worte(z.l), re = worte('= ' + z.r), note = z.note ? split('| ' + z.note).map(w => new Wort(w, 'ts', false, 14)) : [], name = z.name ? [new Wort(z.name.replace(/ /g, '\u00a0'), null, true, 15)] : [];
+      if (z.soll !== undefined) re[re.length - 1].soll = String(z.soll);
+      const klein = z.klein ? [new Wort(z.klein.replace(/ /g, '\u00a0'), 'ts', false, 13)] : [];
+      const teile = [name.length ? name : klein, l, re, note];
+      return { teile, w: teile.map(breite), h: Math.max(...teile.flat().map(t => t.h)) + 2, neu: !!z.name, l: z.l };
+    });
+    this.sp = [0, 1, 2, 3].map(j => Math.max(...this.rows.map(z => z.w[j])));
+  }
+  nat() { return this.sp[0] + (this.sp[0] ? 14 : 0) + this.sp[1] + 6 + this.sp[2] + (this.sp[3] ? 14 + this.sp[3] : 0); }
+  need() { return this.nat(); }
+  place(cv, x, y) {
+    const x1 = x + this.sp[0] + (this.sp[0] ? 14 : 0), x2 = x1 + this.sp[1] + 6, x3 = x2 + this.sp[2] + 14;
+    this.rows.forEach((z, i) => {
+      if (z.neu && i) { cv.line([[x, y + 4], [x + this.nat(), y + 4]], 'gitter', 1); y += 9; }
+      [x, x2 - 6 - z.w[1], x2, x3].forEach((cx, j) => { for (const w of z.teile[j]) { w.draw(cv, cx, y + z.h / 2); cx += w.w + 6; } });
+      y += z.h;
+    });
+    return y;
+  }
+}
 
 /** 2D plot. geraden: [a, b, c, color, label] for a*x + b*y = c; pfeile: [x0, y0, x1, y1, color, label]; punkte: [x, y, color, label]. */
 class Plot {
@@ -658,6 +709,86 @@ B.gauss = (a, o) => {
   return ['Gauß-Elimination', [M_(new Mat(Ab, { aug: n, zeilen: bunt(A.length) }))], b && !o.rref ? loesungSchritte(A, b) : gaussSchritte(Ab, n, o.rref)[0]];
 };
 
+/** Equations of a triangular system as written by hand; order gives the row numbers in the order of solving. */
+function einsetzen(M, rhs, name, order, h) {
+  const n = M.length, wert = [], v = range(n).map(i => name + sub(i + 1)), gruppen = [], ab = x => (x.negative || x.compound || x.a.d > 1n ? `(${x})` : String(x));
+  order.forEach((i, schritt) => {
+    const js = range(n).filter(j => j !== i && M[i][j].nz), d = M[i][i], rest = js.reduce((t, j) => t.add(M[i][j].mul(wert[j])), O), re = rhs[i].sub(rest);
+    wert[i] = re.div(d);
+    const kopf = d.eq(1) ? v[i] : d.eq(-1) ? '−' + v[i] : String(d) + v[i], z = [{ l: terme(M[i], v), r: String(rhs[i]) }];
+    if (js.length) {
+      let t = '';
+      for (const j of range(n)) if (M[i][j].nz) {
+        const c = M[i][j], neg = c.negative, g = neg ? c.neg() : c, x = j === i ? (g.eq(1) ? v[j] : String(g) + v[j]) : g.eq(1) ? kl(wert[j]) : `${g} · ${kl(wert[j])}`;
+        t += t ? (neg ? ' − ' : ' + ') + x : (neg ? '−' : '') + x;
+      }
+      z.push({ l: t, r: String(rhs[i]), note: rest.nz ? (rest.negative ? '+ ' + rest.neg() : '− ' + rest) : '' });
+    }
+    if (!d.eq(1)) {
+      if (js.length) z.push({ l: kopf, r: String(re) });
+      z[z.length - 1].note = ': ' + ab(d);
+    }
+    if (js.length || !d.eq(1)) z.push({ l: v[i], r: String(wert[i]) });
+    if (h) z.splice(js.length || !d.eq(1) ? 1 : 0, 9, { l: v[i], r: '?', soll: wert[i] });
+    z[0].name = `Zeile ${i + 1}`;
+    const hinweis = !schritt ? 'zuerst' : schritt === n - 1 ? 'zuletzt' : 'danach';
+    if (n > 1) if (z[1]) z[1].klein = hinweis; else z[0].name += ', ' + hinweis;
+    gruppen[i] = z;
+  });
+  return [new Gls(gruppen.flat()), wert];
+}
+
+/** Matrices of an elimination in one line, all operations of a column on one arrow. */
+function kette(A, aug, h, ende) {
+  const [steps, R, piv] = rowReduce(A, aug), M = X => new Mat(X, { aug }), out = [M(A)];
+  let neu = [];
+  steps.forEach((s, k) => {
+    neu.push(s.i, ...(s.kind === 'swap' ? [s.p] : []));
+    const g = s.f && s.f.negative ? s.f.neg() : s.f, nxt = steps[k + 1];
+    const op = s.kind === 'swap' ? `${zn(s.i)} ↔ ${zn(s.p)}` : `${zn(s.i)} ${s.f.negative ? '+' : '−'} ${g.eq(1) ? '' : kl(g) + '·'}${zn(s.p)}`;
+    if (k && steps[k - 1].kind === s.kind && steps[k - 1].c === s.c) out[out.length - 1].push(op); else out.push([op]);
+    if (!(nxt && nxt.kind === s.kind && nxt.c === s.c)) {
+      out.push(!nxt && ende ? ende : '', M(s.after.map((z, i) => (h && neu.includes(i) ? fragen(z.length) : z))));
+      neu = [];
+    }
+  });
+  return [Z(out.filter(Boolean).map(x => (Array.isArray(x) ? new Pfeil(x) : x))), R, piv];
+}
+
+/** Complete solution of A x = b in the way it is written in an exam. */
+B.rechenweg = (a, o) => {
+  const A = matrix(a[0]), b = vektor(a[1]), n = A.length, lu = o.methode === 'lu';
+  gleich(A, b);
+  passt(!o.methode || lu || o.methode === 'gauss', '--methode braucht hier gauss oder lu.');
+  quad(A, "'rechenweg' braucht eine quadratische Matrix. Für andere Systeme nimm 'gauss'.");
+  passt(detOf(A).nz, "Hier gibt es nicht genau eine Lösung. Nimm 'gauss', das zeigt auch keine oder unendlich viele Lösungen.");
+  const vs = name => spalte(range(n).map(i => name + sub(i + 1))), auf = () => [Z(['A =', new Mat(A), 'b =', spalte(b)])], st = [];
+  const runter = range(n), hoch = range(n).reverse();
+  let U, y, nr = 1;
+  const lesen = (M, name, rhs) => new Gls(M.map((r, i) => {
+    const t = r.map((c, j) => (j && !c.negative ? '+ ' : j ? '− ' : c.negative ? '−' : '') + (c.negative ? c.neg() : c) + name + sub(j + 1)).join(' ');
+    return { name: String(i + 1), l: t, r: String(rhs[i]) };
+  }));
+  if (lu) {
+    const { M, P, L, tausch } = zerlegung(A), Pb = mul(P, b.map(x => [x])).map(r => r[0]);
+    if (tausch) st.push([`${nr++}. Zeilen tauschen`, h => [Notiz('Beim Pivot steht 0, durch 0 kann man nicht teilen. P merkt sich den Tausch.'), Z(['P =', new Mat(P), 'P · A =', new Mat(off(M, h)), 'P · b =', sp(Pb, h)])]]);
+    U = rowReduce(M)[1];
+    st.push([`${nr++}. Gauß: ${tausch ? 'P · A' : 'A'} = L · U`, h => [kette(M, null, h, 'U =')[0], Z(['L =', new Mat(L.map((z, i) => z.map((x, j) => (h && j < i ? '?' : x))))]), Notiz('Unter der Diagonale von L stehen die Faktoren aus den Gauß-Schritten.')]]);
+    y = einsetzen(L, Pb, 'y', runter)[1];
+    st.push([`${nr++}. L · y = ${tausch ? 'P · b' : 'b'}, von oben nach unten`, h => [Z([new Mat(L), '·', vs('y'), '=', spalte(Pb)]), einsetzen(L, Pb, 'y', runter, h)[0]]]);
+  } else {
+    const [, R] = kette(mitB(A, b), n);
+    U = R.map(r => r.slice(0, n));
+    y = R.map(r => r[n]);
+    st.push([`${nr++}. Gauß mit (A | b)`, h => [kette(mitB(A, b), n, h)[0]]]);
+  }
+  const x = einsetzen(U, y, 'x', hoch)[1];
+  st.push([`${nr++}. ${lu ? 'U · x = y' : 'Als Gleichungen'}, Zeile für Zeile abgelesen`, () => [...(lu ? [Z([new Mat(U), '·', vs('x'), '=', spalte(y)])] : []), lesen(U, 'x', y)]]);
+  st.push([`${nr++}. Ausrechnen: unten anfangen, dann hoch`, h => [einsetzen(U, y, 'x', hoch, h)[0]]]);
+  st.push(['Ergebnis und Probe', h => [Z(['x =', sp(x, h, 'gelb')]), new Gls(A.map((r, i) => ({ l: summe(r, x), r: h ? '?' : `${b[i]} ✓`, soll: h ? b[i] : undefined })))]]);
+  return ['Löse A · x = b', auf(), st];
+};
+
 B.matvec = (a, o) => {
   const A = matrix(a[0]), x = vektor(a[1]), m = A.length, n = A[0].length;
   passt(n === x.length, `A hat ${n} Spalten, der Vektor hat ${x.length} Einträge. Das passt nicht.`);
@@ -713,9 +844,9 @@ B.probe = a => {
     ...(h ? [] : [Z(ok ? 'Alle Zeilen passen ✓' : 'Mindestens eine Zeile passt nicht ✗', { bold: true })])]]]];
 };
 
-B.lu = a => {
-  const A = matrix(a[0]), n = A.length;
-  quad(A, 'A muss hier quadratisch sein.');
+/** P A = L U; stand holds L after every single row operation. */
+function zerlegung(A) {
+  const n = A.length;
   const perm = range(n), M = copy(A);
   for (;;) {  // find the row order that needs no further swaps
     const s = rowReduce(M)[0].find(t => t.kind === 'swap');
@@ -723,10 +854,17 @@ B.lu = a => {
     [M[s.i], M[s.p]] = [M[s.p], M[s.i]];
     [perm[s.i], perm[s.p]] = [perm[s.p], perm[s.i]];
   }
-  const P = perm.map(k => range(n).map(j => q(j === k ? 1 : 0))), tausch = perm.some((k, i) => k !== i), L = eye(n), stand = {}, st0 = [], roh = rowReduce(M)[0];
-  if (tausch) st0.push(['Zeilen tauschen', h => [Notiz('Ohne Tausch stünde eine 0 beim Pivot. P merkt sich den Tausch.'), M_(new Mat(P), '·', new Mat(A), '=', new Mat(off(M, h)))]]);
+  const P = perm.map(k => range(n).map(j => q(j === k ? 1 : 0))), tausch = perm.some((k, i) => k !== i), L = eye(n), stand = {}, roh = rowReduce(M)[0];
   for (const s of roh) { L[s.i][s.p] = s.f; stand[s.i + ',' + s.c] = copy(L); }
   passt(roh.every(s => s.p === s.c), "Eine Spalte hat keinen Pivot. Diesen Sonderfall bitte mit 'gauss' und 'frei' zeigen.");
+  return { M, P, L, tausch, roh, stand };
+}
+
+B.lu = a => {
+  const A = matrix(a[0]), n = A.length;
+  quad(A, 'A muss hier quadratisch sein.');
+  const { M, P, L, tausch, roh, stand } = zerlegung(A), st0 = [];
+  if (tausch) st0.push(['Zeilen tauschen', h => [Notiz('Ohne Tausch stünde eine 0 beim Pivot. P merkt sich den Tausch.'), M_(new Mat(P), '·', new Mat(A), '=', new Mat(off(M, h)))]]);
   const [st, U] = gaussSchritte(M, null, false, (s, h) => {
     const key = s.i + ',' + s.c;
     return [Z(['L bisher:', new Mat(stand[key].map((r, i) => r.map((x, j) => (h && i + ',' + j === key ? '?' : x))), { zellen: { [key]: 'gelb' } })]),
@@ -997,8 +1135,20 @@ B.frei = a => {
   });
   for (const s of a) {
     const m = /^(blau|gruen|lila|gelb|rot|grau|rosa):\s*(.*)/.exec(s), last = st[st.length - 1];
+    if (s[0] !== '&') last.gl = null;
     if (s.trim() === '---') st.push(['', []]);
     else if (s[0] === '#') { const t = s.replace(/^[#\s]+/, ''); if (st.length === 1 && !last[1].length) titel = t; else last[0] = t; }
+    else if (s[0] === '&') {
+      // "& Zeile 2: x₂ + 2 · 1 = 3 | − 2", consecutive lines are aligned at "="
+      const g = /^&\s*(?:([^:=|]*[^:=|\s])\s*:\s+)?([^=]*)=([^|]*)(?:\|(.*))?$/.exec(s);
+      passt(g, `'${s}' braucht die Form: & links = rechts | Umformung`);
+      if (!last.gl) { const G = last.gl = []; last[1].push(h => new Gls(G.map(f => f(h)))); }
+      last.gl.push(h => {
+        const m = /^\s*\?(\S+)\s*$/.exec(g[3]);
+        return { name: g[1], l: auf(g[2], h), r: auf(g[3], h), note: g[4] && minus(g[4].trim()), soll: h && m ? minus(m[1]) : undefined };
+      });
+      continue;
+    }
     else if (s[0] === '>') last[1].push(h => Notiz(auf(s.slice(1), h)));
     else if (m) last[1].push(h => K(m[1], m[2].split('//').map(t => Z(teile(t, h)))));
     else last[1].push(h => Z(teile(s, h)));
@@ -1019,7 +1169,7 @@ function row(cv, blocks, y, W) {
   for (const b of blocks.slice(k)) if (klein(b) && groups.length) groups[groups.length - 1].push(b); else groups.push([b]);
   y = stack(cv, blocks.slice(0, k), PAD, y, avail);
   if (!groups.length) return y;
-  const breite = bs => Math.max(...bs.map(b => Math.max(b.need(), Math.min(b.nat(), klein(b) ? 200 : 320)))) + 2;
+  const breite = bs => Math.max(...bs.map(b => Math.max(b.need(), Math.min(b.nat(), klein(b) ? 200 : b.items && b.items.some(i => i instanceof Pfeil) ? avail - 2 : 320)))) + 2;
   let best = null;
   const versuch = cols => {
     const ws = cols.map(breite), rest = avail - ws.reduce((a, b) => a + b, 0) - gap * (cols.length - 1);
@@ -1052,8 +1202,8 @@ function wide(steps, W) {
 
 // ---------- command line and page ----------
 
-const NEED = { lgs: [2, 2], gauss: [1, 2], matvec: [2, 2], matmul: [2, 2], probe: [3, 3], skalar: [2, 2], projektion: [2, 2], quadrate: [2, 2], komplex: [2, 2], zeilenbild: [2, 2], vektoren: [1, 99], frei: [1, 99] };
-const FLAGS = ['offen', 'fertig', 'rref', 'diag'], VALUES = ['schritt', 'titel', 'sicht', 'methode', 'zeile', 'ziel'];
+const NEED = { lgs: [2, 2], gauss: [1, 2], matvec: [2, 2], matmul: [2, 2], probe: [3, 3], skalar: [2, 2], projektion: [2, 2], quadrate: [2, 2], komplex: [2, 2], zeilenbild: [2, 2], rechenweg: [2, 2], vektoren: [1, 99], frei: [1, 99] };
+const FLAGS = ['offen', 'fertig', 'rref', 'diag', 'selbst', 'alles'], VALUES = ['schritt', 'titel', 'sicht', 'methode', 'zeile', 'ziel'];
 
 /** Parse one command; for "frei" every further line is one argument. */
 function parse(text) {
@@ -1084,17 +1234,88 @@ function build(text) {
     wahl = range(+m[1], +(m[2] || m[1]) + 1);
     passt(wahl.length && wahl[wahl.length - 1] <= last, `Es gibt nur die Schritte 0 bis ${last}.`);
   }
-  const bild = (k, h) => {
+  const bild = (k, h, kurz) => {
     if (!k) return [Titel(titel), ...aufgabe];
     const [t, f] = st[k - 1];
-    return [...(t ? [Notiz(titel + (last > 1 ? ` · Schritt ${k}` : '')), Titel(t)] : [Titel(titel)]), ...f(h)];
+    return [...(t && kurz ? [Titel(t)] : t ? [Notiz(titel + (last > 1 ? ` · Schritt ${k}` : '')), Titel(t)] : [Titel(titel)]), ...f(h)];
   };
-  return { titel, wahl, o, last, bild };
+  // a worked solution is shown completely, unless single steps are wanted
+  if (cmd === 'rechenweg' && !o.schritt && !o.selbst && !o.offen) o.alles = o.fertig = true;
+  if (cmd === 'frei' && o.selbst && wahl[0] === 0 && !aufgabe.length) wahl.shift();
+  return { titel, wahl, o, last, bild, cmd };
 }
 
 function svg(blocks, bild = scene(blocks)) {
   const { cv, W, H } = bild;
   return `<svg viewBox="0 0 ${W.toFixed(0)} ${H.toFixed(0)}" width="100%" style="display:block;max-width:${Math.max(460, W).toFixed(0)}px;margin:auto" role="img" aria-label="${esc(cv.texts.join(' ')).replace(/"/g, '&quot;')}">${cv.out.join('')}</svg>`;
+}
+
+// ---------- own answers ----------
+
+/** Value of a short expression such as -3/4, 0,5, 2√3/3 or 1 + wurzel(2); NaN if it is not a number. */
+function rechne(text) {
+  const t = String(text).toLowerCase().replace(/[−–]/g, '-').replace(/[·×]/g, '*').replace(/,/g, '.').replace(/wurzel|sqrt/g, '√').replace(/\s+/g, '');
+  let i = 0;
+  const faktor = () => {
+    if (t[i] === '-') { i++; return -faktor(); }
+    if (t[i] === '+') { i++; return faktor(); }
+    if (t[i] === '√') { i++; return Math.sqrt(faktor()); }
+    if (t[i] === '(') { i++; const v = summe(); if (t[i++] !== ')') return NaN; return v; }
+    const m = /^\d+(\.\d+)?/.exec(t.slice(i));
+    if (!m) return NaN;
+    i += m[0].length;
+    return +m[0];
+  };
+  const produkt = () => {
+    let v = faktor();
+    for (;;) {
+      if (t[i] === '*') { i++; v *= faktor(); } else if (t[i] === '/') { i++; v /= faktor(); } else if (t[i] === '√' || t[i] === '(') v *= faktor(); else return v;
+    }
+  };
+  const summe = () => { let v = produkt(); while (t[i] === '+' || t[i] === '-') v = t[i++] === '+' ? v + produkt() : v - produkt(); return v; };
+  const v = t ? summe() : NaN;
+  return i === t.length ? v : NaN;
+}
+
+function stimmt(eingabe, soll) {
+  const a = rechne(eingabe), b = rechne(soll), n = t => minus(t).replace(/[₀-₉]/g, c => LOW.indexOf(c)).replace(/[\s_]+/g, '').toLowerCase();
+  return Number.isNaN(b) ? n(eingabe) === n(soll) : Math.abs(a - b) < 1e-9;
+}
+
+/** Compare a hidden and a solved picture: which ? has which value? Returns [{name, reihen: [{name, felder}]}]. */
+function fragenZu(zu, auf, cmd) {
+  const zeilen = bs => bs.flatMap(b => (b instanceof Kasten ? b.lines : b instanceof Zeile ? [b] : [])), mats = [], texte = [];
+  for (const b of zu) if (b instanceof Gls) for (const z of b.rows) for (const w of z.teile[2]) if (w.soll) texte.push({ name: '', reihen: [{ name: z.l + ' =', felder: [w.soll] }] });
+  const A = zeilen(zu), B = zeilen(auf);
+  if (A.length === B.length) A.forEach((z, k) => {
+    const u = z.items, v = B[k].items, um = u.filter(x => x instanceof Mat), vm = v.filter(x => x instanceof Mat);
+    if (um.length === vm.length) um.forEach((m, i) => {
+      let ab = u.indexOf(m) - 1;
+      while (ab >= 0 && u[ab] instanceof Wort) ab--;
+      const vor = u.slice(ab + 1, u.indexOf(m)).map(w => w.s).join(' ').replace(/\s*[=:]$/, ''), name = /[a-z]/i.test(vor) ? vor : m.name || '';
+      const reihen = m.cells.map((r, a) => ({ name: m.cells.length > 1 ? `Zeile ${a + 1}` : '', felder: r.map((c, b) => (c.s === '?' && vm[i].cells[a] && vm[i].cells[a][b] && vm[i].cells[a][b].s !== '?' ? vm[i].cells[a][b].s : null)).filter(x => x !== null) })).filter(r => r.felder.length);
+      if (reihen.length) mats.push({ name, reihen });
+    });
+    const us = u.filter(x => x instanceof Wort).map(x => x.s), vs = v.filter(x => x instanceof Wort).map(x => x.s), wo = us.findIndex(x => x.includes('?')), viele = us.filter(x => x.includes('?')).length;
+    if (!viele || us.join(' ') === vs.join(' ')) return;
+    if (viele > 1) {  // several open values are only clear if both lines have the same words
+      if (us.length !== vs.length || us.some((x, i) => x !== '?' && x !== vs[i])) return;
+      let ab = 0;
+      us.forEach((x, i) => { if (x === '?' && vs[i] !== '?') { texte.push({ name: '', reihen: [{ name: us.slice(ab, i).join(' '), felder: [vs[i]] }] }); ab = i + 1; } });
+      return;
+    }
+    const [v0, n0] = us[wo].split('?'), nach = us.length - wo - 1, wert = vs.slice(wo, vs.length - nach).join(' ');
+    // whole sentences cannot be typed in exactly
+    if (/[a-zäöüß]{3}/i.test(wert) || us[wo].split('?').length !== 2 || !wert.startsWith(v0) || !wert.endsWith(n0)) return;
+    texte.push({ name: '', reihen: [{ name: us.slice(Math.max(0, wo - 8), wo).join(' ') + (v0 ? ' ' + v0 : ''), felder: [wert.slice(v0.length, wert.length - n0.length)] }] });
+  });
+  // ask only for values that can be typed: no calculations, no λ, no placeholders
+  const tippbar = v => /[\da-z]/i.test(v) && (cmd === 'frei' || !/[=:·λ]/.test(v)), sauber = L => L.map(m => ({ ...m, reihen: m.reihen.map(z => ({ ...z, felder: z.felder.filter(tippbar) })).filter(z => z.felder.length) })).filter(m => m.reihen.length);
+  mats.splice(0, mats.length, ...sauber(mats));
+  texte.splice(0, texte.length, ...sauber(texte));
+  if (mats.length > 1) mats.forEach((m, k) => { m.name = m.name || `${k + 1}. Matrix mit Fragezeichen`; });
+  // the lines of a calculation lead to the matrix, so asking for the matrix is enough
+  return cmd === 'frei' || !mats.length ? mats.concat(texte) : mats;
 }
 
 const WIDE = 520;  // from this width in px on, blocks are placed side by side
@@ -1105,22 +1326,30 @@ function show(el) {
   el.replaceWith(box);
   const pic = document.createElement('div'), nav = document.createElement('div'), mess = document.createElement('div');
   mess.innerHTML = '<svg width="10" height="10" style="position:absolute;visibility:hidden"><text></text></svg>';
-  box.append(mess, pic, nav);
+  const form = document.createElement('div');
+  box.append(mess, pic, form, nav);
   probe = mess.querySelector('text');
   try {
-    const { wahl, o, bild } = build(text);
-    let i = 0, offen = true, breit = 0;
+    const { wahl, o, bild, cmd } = build(text), geloest = new Set();
+    let i = 0, offen = true, breit = 0, versuche = 0;
     nav.style.cssText = 'display:flex;gap:8px;margin:8px auto 0;max-width:460px';
     const knopf = (t, f) => { const b = document.createElement('button'); b.textContent = t; b.style.cssText = 'flex:1;min-height:44px;border:1px solid var(--border);border-radius:8px;background:var(--surface-1);color:var(--text-primary);font:inherit'; b.onclick = f; nav.append(b); return b; };
-    const zur = knopf('Zurück', () => { i--; offen = false; draw(); });
-    const erg = knopf('Ergebnis', () => { offen = false; draw(); });
-    const wei = knopf('Weiter', () => { i++; offen = true; draw(); });
+    const zur = knopf('Zurück', () => { i--; offen = !!o.selbst && !geloest.has(i); draw(); frage(); });
+    const erg = knopf('Ergebnis', () => { offen = false; geloest.add(i); draw(); frage(); });
+    const wei = knopf('Weiter', () => { i++; offen = !geloest.has(i); draw(); frage(); });
     // --offen: never reveal, --fertig: always solved, default: button reveals
     const draw = () => {
       probe = mess.querySelector('text');
       const W = Math.floor(box.clientWidth);
       breit = W;
       const malen = h => {
+        if (o.alles) {
+          // one SVG per step, so that a printed page can break between them
+          return wahl.map((k, n) => {
+            const teil = bild(k, h, true), pic = W < WIDE ? null : wide([teil], W);
+            return `<div${n ? ' style="border-top:1px solid var(--border);margin-top:6px;padding-top:6px"' : ''}>${pic ? svg(null, pic) : svg(teil)}</div>`;
+          }).join('');
+        }
         const jetzt = bild(wahl[i], h);
         if (W < WIDE) return svg(jetzt);
         // the previous step stays visible above if both fit on a screen
@@ -1134,11 +1363,71 @@ function show(el) {
       erg.disabled = !(geheim && offen);
       for (const b of [zur, erg, wei]) b.style.opacity = b.disabled ? 0.4 : 1;
       erg.hidden = !!(o.offen || o.fertig);
-      zur.hidden = wei.hidden = wahl.length === 1;
-      nav.hidden = wahl.length === 1 && (erg.hidden || !geheim);
+      zur.hidden = wei.hidden = wahl.length === 1 || !!o.alles;
+      if (o.selbst) {
+        // the next step opens only after an own answer
+        const muss = geheim && offen && fragenZu(bild(wahl[i], true), bild(wahl[i], false), cmd).length > 0;
+        erg.hidden = !geheim || !offen || muss && versuche < 2;
+        erg.textContent = muss ? 'Lösung zeigen' : 'Ergebnis';
+        if (geheim && offen) { wei.disabled = true; wei.style.opacity = 0.4; }
+      }
+      nav.hidden = (wahl.length === 1 || !!o.alles) && (erg.hidden || !geheim);
       nav.style.display = nav.hidden ? 'none' : 'flex';
     };
+    /** Input fields for every ? of the current step. */
+    const frage = () => {
+      form.replaceChildren();
+      versuche = 0;
+      if (!o.selbst || !offen) return;
+      const teile = fragenZu(bild(wahl[i], true), bild(wahl[i], false), cmd), felder = [];
+      if (!teile.length) return;
+      const neu = (tag, css, t) => { const e = document.createElement(tag); e.style.cssText = css; if (t) e.textContent = t; return e; };
+      const f = neu('form', 'max-width:460px;margin:10px auto 0;padding:12px;border:1px solid var(--border);border-radius:10px');
+      f.append(neu('div', 'font-weight:500;margin-bottom:6px', 'Deine Antwort'));
+      for (const t of teile) {
+        if (t.name) { const n = neu('div', `font-family:${FONT};font-size:18px;margin:6px 0 2px`); n.textContent = t.name; f.append(n); }
+        for (const r of t.reihen) {
+          const z = neu('div', 'display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:6px 0');
+          if (r.name) z.append(neu('span', `font-family:${FONT};font-size:18px;min-width:58px`, r.name));
+          for (const soll of r.felder) {
+            const e = neu('input', 'width:62px;min-height:42px;box-sizing:border-box;text-align:center;font-size:18px;border:1.5px solid var(--border);border-radius:8px;background:transparent;color:var(--text-primary)');
+            e.type = 'text'; e.autocomplete = 'off'; e.setAttribute('autocapitalize', 'off'); e.setAttribute('aria-label', `${t.name} ${r.name}`.trim() || 'Antwort');
+            if (soll.length > 5) e.style.width = '110px';
+            e.oninput = () => { e.style.borderColor = 'var(--border)'; };
+            felder.push([e, soll]);
+            z.append(e);
+          }
+          f.append(z);
+        }
+      }
+      const sag = neu('div', 'margin:6px 0;min-height:1.3em'), ok = neu('button', 'width:100%;min-height:44px;border:1px solid var(--border);border-radius:8px;background:var(--surface-1);color:var(--text-primary);font:inherit', 'Prüfen');
+      sag.setAttribute('role', 'status');
+      f.append(sag, ok);
+      f.onsubmit = ev => {
+        ev.preventDefault();
+        if (felder.some(([e]) => !e.value.trim())) { sag.textContent = 'Füll zuerst alle Felder aus.'; sag.style.color = 'var(--text-secondary)'; return; }
+        const gut = felder.map(([e, soll]) => stimmt(e.value, soll)), n = gut.filter(Boolean).length;
+        felder.forEach(([e], k) => { e.style.borderColor = `var(${gut[k] ? '--text-success' : '--text-danger'})`; });
+        if (n === felder.length) {
+          offen = false;
+          geloest.add(i);
+          draw();
+          form.replaceChildren(neu('div', 'max-width:460px;margin:10px auto 0;color:var(--text-success);font-weight:500', 'Richtig!'));
+          return;
+        }
+        versuche++;
+        sag.style.color = 'var(--text-danger)';
+        sag.textContent = (felder.length > 1 ? `${n} von ${felder.length} richtig. Rechne die roten Felder nochmal.` : 'Das stimmt noch nicht. Rechne nochmal nach.');
+        if (versuche === 2) draw();
+      };
+      // buttons inside a sandboxed frame may not submit forms, so check on click and on Enter
+      ok.type = 'button';
+      ok.onclick = f.onsubmit;
+      f.onkeydown = ev => { if (ev.key === 'Enter') f.onsubmit(ev); };
+      form.append(f);
+    };
     draw();
+    frage();
     // draw again when the page gets wider or narrower, for example after turning a tablet
     if (root.ResizeObserver) new ResizeObserver(() => { const W = Math.floor(box.clientWidth); if (W && W !== breit && Math.max(W, breit) >= WIDE) draw(); }).observe(box);
   } catch (e) {
@@ -1155,7 +1444,7 @@ const FONTS = [
 ];
 
 const start = () => document.querySelectorAll('.rb').forEach(show);
-if (typeof module !== 'undefined' && module.exports) module.exports = { build, scene, svg, zahl, B };
+if (typeof module !== 'undefined' && module.exports) module.exports = { build, scene, svg, zahl, B, fragenZu, rechne, stimmt };
 else {
   root.linalgVisuals = { start, show };
   // The fonts are embedded, so no page rule can block them. Drawing waits for them to measure text correctly.

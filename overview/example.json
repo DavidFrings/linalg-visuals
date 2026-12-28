@@ -1,0 +1,15 @@
+{
+  "title": "Example session",
+  "subtitle": "Made-up numbers",
+  "sections": [
+    {
+      "title": "Solving a system",
+      "text": "Eliminate first, then substitute from the bottom to the top.",
+      "pictures": ["rechenweg \"4 -1; 2 3\" \"5 13\""]
+    },
+    {
+      "title": "Two lines and their intersection",
+      "pictures": ["zeilenbild \"4 -1; 2 3\" \"5 13\" --schritt 2"]
+    }
+  ]
+}
