@@ -4,7 +4,7 @@ Draws linear algebra calculations step by step as SVG, with exact fractions and 
 
 ```html
 <pre class="rb">gauss "4 -1; 2 3" "5 13"</pre>
-<script src="https://cdn.jsdelivr.net/gh/DavidFrings/linalg-visuals@COMMIT/linalg-visuals.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/DavidFrings/linalg-visuals@b0c6098aa022e3f58b5e50b7317f2b48c9bcd733/linalg-visuals.js"></script>
 ```
 
 Every element with the class `rb` holds one command and is replaced by the picture. Open results show as `?`, and a button reveals them. Pictures with several steps get buttons to go back and forward.
