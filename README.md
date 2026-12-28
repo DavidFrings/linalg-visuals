@@ -1,6 +1,6 @@
 # linalg-visuals
 
-Draws linear algebra calculations step by step as SVG, with exact fractions and roots. One JavaScript file, no dependencies. Works in any web page, including embedded widgets and slides.
+Draws linear algebra calculations step by step as SVG, with exact fractions and roots. One JavaScript file, no dependencies, typeset like LaTeX. Works in any web page, including embedded widgets and slides.
 
 ```html
 <pre class="rb">gauss "4 -1; 2 3" "5 13"</pre>
@@ -66,6 +66,8 @@ x = [4; 9]</pre>
 `---` starts the next step. Box colors are written as `blau:` and so on, with German color names.
 
 ## Styling
+
+The pictures look like LaTeX: Computer Modern type, round matrix brackets, italic variables. The fonts are embedded in the file as subsets of CMU Serif and KaTeX_Main under the SIL Open Font License, see [`fonts/OFL.txt`](fonts/OFL.txt).
 
 Colors come from the surrounding page:
 
