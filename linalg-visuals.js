@@ -373,6 +373,7 @@ class Zeile {
   constructor(items, o = {}) {
     const { size = 16, color = null, bold = false, mitte = false } = o;
     this.mitte = mitte;
+    this.size = size;
     this.items = [].concat(items instanceof Mat ? [items] : items).flatMap(it => {
       if (it instanceof Mat) return [it];
       if (it && it.farbe) return split(it.text).map(w => new Wort(w, it.farbe, true, size));
@@ -380,6 +381,7 @@ class Zeile {
     });
   }
   need() { return Math.max(0, ...this.items.map(i => i.w)); }
+  nat() { return this.items.reduce((t, i) => t + i.w + 6, -6); }
   place(cv, x, y, avail, color) {
     for (const ln of flow(this.items, avail)) {
       const h = Math.max(...ln.map(i => i.h)), tot = ln.reduce((t, i) => t + i.w, 0) + 6 * (ln.length - 1);
@@ -399,6 +401,7 @@ const farbig = (text, farbe) => ({ text, farbe });
 class Kasten {
   constructor(farbe, zeilen) { this.farbe = farbe; this.lines = zeilen.map(z => (z instanceof Zeile ? z : new Zeile(z))); }
   need() { return Math.max(...this.lines.map(z => z.need())) + 24; }
+  nat() { return Math.max(...this.lines.map(z => z.nat())) + 26; }
   place(cv, x, y, avail) {
     const dry = new Canvas();
     let end = y + 8, yy = y + 8;
@@ -419,6 +422,7 @@ class Plot {
     this.r = Math.max(3, Math.ceil(Math.max(...(v.length ? v : [3])) + 0.6));
   }
   need() { return 300; }
+  nat() { return 328; }
   place(cv, x, y, avail) {
     const size = Math.min(avail, 328), r = this.r, u = size / (2 * r), legend = [];
     x += (avail - size) / 2;
@@ -1003,6 +1007,49 @@ B.frei = a => {
   return [titel, st.length > 1 ? st[0][1].map(f => f(true)) : [], (st.length > 1 ? st.slice(1) : st).map(([t, L]) => [t, h => L.map(f => f(h))]), st.length === 1 || !st[0][1].length];
 };
 
+/** Draw a stack of blocks and return the y below it. */
+const stack = (cv, blocks, x, y, w) => { for (const b of blocks) y = b.place(cv, x, y, w) + 8; return y; };
+
+/** Place the blocks of one step side by side: title on top, then up to 4 columns in reading order. */
+function row(cv, blocks, y, W) {
+  const avail = W - 2 * PAD, gap = 20, klein = b => b instanceof Zeile && b.size === 13;
+  let k = 0;
+  while (k < blocks.length && blocks[k] instanceof Zeile && blocks[k].size !== 16) k++;
+  const groups = [];  // a small note stays below the block that it explains
+  for (const b of blocks.slice(k)) if (klein(b) && groups.length) groups[groups.length - 1].push(b); else groups.push([b]);
+  y = stack(cv, blocks.slice(0, k), PAD, y, avail);
+  if (!groups.length) return y;
+  const breite = bs => Math.max(...bs.map(b => Math.max(b.need(), Math.min(b.nat(), klein(b) ? 200 : 320)))) + 2;
+  let best = null;
+  const versuch = cols => {
+    const ws = cols.map(breite), rest = avail - ws.reduce((a, b) => a + b, 0) - gap * (cols.length - 1);
+    if (rest < 0 && cols.length > 1) return;
+    const w = ws.map(v => v + rest / cols.length), hs = cols.map((c, i) => stack(new Canvas(), c, 0, 0, w[i])), h = Math.max(...hs);
+    // fewer columns win unless another column saves clearly
+    if (!best || h < best.h * 0.92) best = { h, hs, w, cols };
+  };
+  const teilen = (from, cols, n) => {
+    if (n === 1) return versuch([...cols, groups.slice(from).flat()]);
+    for (let e = from + 1; e <= groups.length - n + 1; e++) teilen(e, [...cols, groups.slice(from, e).flat()], n - 1);
+  };
+  for (let n = 1; n <= Math.min(4, groups.length); n++) teilen(0, [], n);
+  let x = PAD;
+  best.cols.forEach((c, i) => { stack(cv, c, x, y + (best.h - best.hs[i]) / 2, best.w[i]); x += best.w[i] + gap; });
+  return y + best.h;
+}
+
+/** Wide picture, one row per step. Returns null if the content needs more width. */
+function wide(steps, W) {
+  if (Math.max(...steps.flat().map(b => b.need())) + 2 * PAD > W) return null;
+  const cv = new Canvas();
+  let y = 6;
+  steps.forEach((blocks, i) => {
+    if (i) { cv.line([[PAD, y + 4], [W - PAD, y + 4]], 'gitter', 1); y += 14; }
+    y = row(cv, blocks, y, W);
+  });
+  return { cv, W, H: y };
+}
+
 // ---------- command line and page ----------
 
 const NEED = { lgs: [2, 2], gauss: [1, 2], matvec: [2, 2], matmul: [2, 2], probe: [3, 3], skalar: [2, 2], projektion: [2, 2], quadrate: [2, 2], komplex: [2, 2], zeilenbild: [2, 2], vektoren: [1, 99], frei: [1, 99] };
@@ -1045,14 +1092,16 @@ function build(text) {
   return { titel, wahl, o, last, bild };
 }
 
-function svg(blocks) {
-  const { cv, W, H } = scene(blocks);
-  return `<svg viewBox="0 0 ${W.toFixed(0)} ${H.toFixed(0)}" width="100%" style="display:block" role="img" aria-label="${esc(cv.texts.join(' ')).replace(/"/g, '&quot;')}">${cv.out.join('')}</svg>`;
+function svg(blocks, bild = scene(blocks)) {
+  const { cv, W, H } = bild;
+  return `<svg viewBox="0 0 ${W.toFixed(0)} ${H.toFixed(0)}" width="100%" style="display:block;max-width:${Math.max(460, W).toFixed(0)}px;margin:auto" role="img" aria-label="${esc(cv.texts.join(' ')).replace(/"/g, '&quot;')}">${cv.out.join('')}</svg>`;
 }
+
+const WIDE = 520;  // from this width in px on, blocks are placed side by side
 
 function show(el) {
   const text = el.textContent, box = document.createElement('div');
-  box.style.cssText = 'max-width:460px;margin:auto;color:var(--text-primary)';
+  box.style.cssText = 'max-width:960px;margin:auto;color:var(--text-primary)';
   el.replaceWith(box);
   const pic = document.createElement('div'), nav = document.createElement('div'), mess = document.createElement('div');
   mess.innerHTML = '<svg width="10" height="10" style="position:absolute;visibility:hidden"><text></text></svg>';
@@ -1060,8 +1109,8 @@ function show(el) {
   probe = mess.querySelector('text');
   try {
     const { wahl, o, bild } = build(text);
-    let i = 0, offen = true;
-    nav.style.cssText = 'display:flex;gap:8px;margin-top:8px';
+    let i = 0, offen = true, breit = 0;
+    nav.style.cssText = 'display:flex;gap:8px;margin:8px auto 0;max-width:460px';
     const knopf = (t, f) => { const b = document.createElement('button'); b.textContent = t; b.style.cssText = 'flex:1;min-height:44px;border:1px solid var(--border);border-radius:8px;background:var(--surface-1);color:var(--text-primary);font:inherit'; b.onclick = f; nav.append(b); return b; };
     const zur = knopf('Zurück', () => { i--; offen = false; draw(); });
     const erg = knopf('Ergebnis', () => { offen = false; draw(); });
@@ -1069,7 +1118,16 @@ function show(el) {
     // --offen: never reveal, --fertig: always solved, default: button reveals
     const draw = () => {
       probe = mess.querySelector('text');
-      const zu = svg(bild(wahl[i], true)), auf = svg(bild(wahl[i], false)), geheim = zu !== auf;
+      const W = Math.floor(box.clientWidth);
+      breit = W;
+      const malen = h => {
+        const jetzt = bild(wahl[i], h);
+        if (W < WIDE) return svg(jetzt);
+        // the previous step stays visible above if both fit on a screen
+        const zwei = i ? wide([bild(wahl[i - 1], !!o.offen), jetzt], W) : null, pic = zwei && zwei.H <= 640 ? zwei : wide([jetzt], W);
+        return pic ? svg(null, pic) : svg(jetzt);
+      };
+      const zu = malen(true), auf = malen(false), geheim = zu !== auf;
       pic.innerHTML = o.offen || offen && !o.fertig ? zu : auf;
       zur.disabled = !i;
       wei.disabled = i === wahl.length - 1;
@@ -1081,6 +1139,8 @@ function show(el) {
       nav.style.display = nav.hidden ? 'none' : 'flex';
     };
     draw();
+    // draw again when the page gets wider or narrower, for example after turning a tablet
+    if (root.ResizeObserver) new ResizeObserver(() => { const W = Math.floor(box.clientWidth); if (W && W !== breit && Math.max(W, breit) >= WIDE) draw(); }).observe(box);
   } catch (e) {
     pic.textContent = 'Fehler: ' + e.message;
   }

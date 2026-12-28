@@ -9,6 +9,8 @@ Draws linear algebra calculations step by step as SVG, with exact fractions and 
 
 Every element with the class `rb` holds one command and is replaced by the picture. Open results show as `?`, and a button reveals them. Pictures with several steps get buttons to go back and forward.
 
+From 520 px width on (tablets, computers), the parts of a step are placed side by side and the previous step stays visible above.
+
 The labels inside the pictures, the command names and the option names are German. The tables below explain them in English.
 
 ## Commands
