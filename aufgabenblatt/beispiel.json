@@ -1,0 +1,14 @@
+{
+  "title": "Beispielblatt",
+  "subtitle": "Erfundene Aufgaben. Rechne ohne Taschenrechner.",
+  "tasks": [
+    {
+      "text": "Berechne das Produkt.",
+      "math": [[[["1", "3"], ["-2", "5"]], "$\\cdot$", [["4"], ["1"]], "$=$"]]
+    },
+    {
+      "text": "Vereinfache so weit wie möglich.",
+      "math": ["$\\frac{5}{6} - \\frac{3}{4}$", "$\\sqrt{45}$"]
+    }
+  ]
+}

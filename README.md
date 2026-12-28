@@ -49,3 +49,7 @@ x = [1; 2]</pre>
 ```
 
 Die Farben kommen von der umgebenden Seite: Klassen `c-blue`, `c-teal`, `c-purple`, `c-pink`, `c-amber`, `c-coral`, `c-gray` für Kästen, `t`, `th`, `ts` für Text, `arr` für Linien, dazu CSS-Variablen wie `--text-primary`, `--text-accent` und `--border`.
+
+## Aufgabenblätter als PDF
+
+Im Ordner [`aufgabenblatt`](aufgabenblatt) liegt ein Python-Skript, das A4-Blätter mit Aufgaben und Platz zum Rechnen erstellt.
