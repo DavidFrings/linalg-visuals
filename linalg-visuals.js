@@ -265,10 +265,9 @@ class Canvas {
     const v = color === 'gitter' ? '--border' : color === 'text' ? '--text-primary' : LINE[color];
     this.out.push(color ? `<path d="${d}" style="fill:none;stroke:var(${v});stroke-width:${w}"/>` : `<path class="arr" fill="none" d="${d}"/>`);
   }
-  /** Round bracket like in LaTeX: thick in the middle, thin at the tips. dir 1 opens to the right. */
-  paren(x, top, bot, dir) {
-    const k = 7, c = Math.min(26, (bot - top) / 2), t = 1.9, P = (a, b) => `${(x + dir * a).toFixed(1)} ${b.toFixed(1)}`;
-    this.out.push(`<path style="fill:var(--text-primary);stroke:none" d="M${P(k, top)}C${P(k * 0.45, top + c * 0.25)} ${P(0, top + c * 0.6)} ${P(0, top + c)}L${P(0, bot - c)}C${P(0, bot - c * 0.6)} ${P(k * 0.45, bot - c * 0.25)} ${P(k, bot)}L${P(k + 0.6, bot - 0.6)}C${P(k * 0.45 + t, bot - c * 0.3)} ${P(t, bot - c * 0.65)} ${P(t, bot - c)}L${P(t, top + c)}C${P(t, top + c * 0.65)} ${P(k * 0.45 + t, top + c * 0.3)} ${P(k + 0.6, top + 0.6)}Z"/>`);
+  /** Square bracket like in LaTeX. dir 1 opens to the right. */
+  bracket(x, top, bot, dir) {
+    this.line([[x + dir * 6, top], [x, top], [x, bot], [x + dir * 6, bot]], 'text', 1.4);
   }
   fill(shape, color) { this.out.push(`<${shape} style="fill:var(${LINE[color]});stroke:none"/>`); }
   text(x, y, s, size = 16, color, bold, anchor = 'start') {
@@ -341,7 +340,7 @@ class Mat {
     }));
     for (const [bx, s] of [[x + 2, 1], [x + this.w - 2, -1]]) {
       if (this.det) cv.line([[bx, top], [bx, bot]], 'text', 1.2);
-      else cv.paren(bx - s, top - 1, bot + 1, s);
+      else cv.bracket(bx, top - 1, bot + 1, s);
     }
     if (this.name) cv.text(x + this.w / 2, bot + 10, this.name, 13, 'ts', false, 'middle');
   }

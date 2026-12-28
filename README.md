@@ -67,7 +67,7 @@ x = [4; 9]</pre>
 
 ## Styling
 
-The pictures look like LaTeX: Computer Modern type, round matrix brackets, italic variables. The fonts are embedded in the file as subsets of CMU Serif and KaTeX_Main under the SIL Open Font License, see [`fonts/OFL.txt`](fonts/OFL.txt).
+The pictures look like LaTeX: Computer Modern type, square matrix brackets, italic variables. The fonts are embedded in the file as subsets of CMU Serif and KaTeX_Main under the SIL Open Font License, see [`fonts/OFL.txt`](fonts/OFL.txt).
 
 Colors come from the surrounding page:
 
