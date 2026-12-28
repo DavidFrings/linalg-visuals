@@ -1,8 +1,8 @@
-/*! rechenbild: step-by-step linear algebra pictures with exact numbers.
+/*! linalg-visuals: step-by-step linear algebra pictures with exact numbers.
  *
  * Usage: write one command as text into an element with class "rb", then load this file.
- *   <pre class="rb">gauss "1 2; 3 4" "5 6" --schritt 1</pre>
- *   <script src="https://cdn.jsdelivr.net/gh/DavidFrings/rechenbild@COMMIT/rechenbild.js"></script>
+ *   <pre class="rb">gauss "4 -1; 2 3" "5 13" --schritt 1</pre>
+ *   <script src="https://cdn.jsdelivr.net/gh/DavidFrings/linalg-visuals@COMMIT/linalg-visuals.js"></script>
  * See README.md for all commands and options. Labels in the pictures are German.
  */
 (function (root) {
@@ -1059,7 +1059,7 @@ function show(el) {
 const start = () => document.querySelectorAll('.rb').forEach(show);
 if (typeof module !== 'undefined' && module.exports) module.exports = { build, scene, svg, zahl, B };
 else {
-  root.rechenbild = { start, show };
+  root.linalgVisuals = { start, show };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 }
 })(typeof self !== 'undefined' ? self : this);

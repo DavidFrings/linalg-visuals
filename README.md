@@ -1,55 +1,79 @@
-# rechenbild
+# linalg-visuals
 
-Zeichnet Rechnungen der Linearen Algebra Schritt für Schritt als SVG, mit exakten Brüchen und Wurzeln. Eine Datei, keine Abhängigkeiten.
+Draws linear algebra calculations step by step as SVG, with exact fractions and roots. One JavaScript file, no dependencies. Works in any web page, including embedded widgets and slides.
 
 ```html
-<pre class="rb">gauss "2 1; 1 1" "3 2"</pre>
-<script src="https://cdn.jsdelivr.net/gh/DavidFrings/rechenbild@b52d365f75d05a55f4e549b9a6d8b30de5fe069c/rechenbild.js"></script>
+<pre class="rb">gauss "4 -1; 2 3" "5 13"</pre>
+<script src="https://cdn.jsdelivr.net/gh/DavidFrings/linalg-visuals@COMMIT/linalg-visuals.js"></script>
 ```
 
-Jedes Element mit der Klasse `rb` enthält einen Befehl und wird durch das Bild ersetzt. Offene Ergebnisse stehen als `?`, der Knopf „Ergebnis“ deckt sie auf.
+Every element with the class `rb` holds one command and is replaced by the picture. Open results show as `?`, and a button reveals them. Pictures with several steps get buttons to go back and forward.
 
-Matrizen: Zeilen mit `;` trennen, Einträge mit Leerzeichen, zum Beispiel `"1 -1/2; 0 3"`.
+The labels inside the pictures, the command names and the option names are German. The tables below explain them in English.
 
-| Befehl | Angaben | Zeigt |
+## Commands
+
+Matrices: separate rows with `;` and entries with spaces, for example `"1 -1/2; 0 3"`. Entries are integers or fractions.
+
+| Command | Input | Shows |
 |---|---|---|
-| `lgs` | A b | Gleichungen und erweiterte Matrix |
-| `gauss` | A [b] | Zeilenschritte, mit b bis zur Lösung; `--rref` reduzierte Form |
-| `matvec` | A x | Matrix mal Vektor; `--sicht spalte` |
-| `matmul` | A B | Matrix mal Matrix |
-| `inverse` | A | Inverse mit (A \| I) und Probe |
-| `probe` | A x b | Einsetzen |
-| `lu` | A | LU-Zerlegung, bei Bedarf mit Zeilentausch |
-| `nullraum`, `raeume` | A | Nullraum, vier Unterräume |
-| `skalar`, `projektion` | a b | Skalarprodukt, Länge, Winkel; Projektion von b auf a |
-| `quadrate` | A b | Kleinste Quadrate |
-| `qr` | A | Gram-Schmidt und QR |
-| `det` | A | `--methode gauss`, `kofaktor` (`--zeile 2`) oder `formel` |
-| `eigen` | A | Eigenwerte und Eigenvektoren; `--diag` Diagonalisierung |
-| `definit` | A | Definitheit über Pivots |
-| `komplex` | "2,3" "1,-1" | Rechnen mit 2+3i und 1−i |
-| `svd` | A | Singulärwertzerlegung |
-| `zeilenbild` | A b | Geraden in 2D |
-| `vektoren` | v w … | Pfeile in 2D; `--ziel "1 5"` Linearkombination |
-| `frei` | Zeilen | Freies Bild, rechnet nicht |
+| `lgs` | A b | Linear system as equations and as augmented matrix |
+| `gauss` | A [b] | Gaussian elimination, with b up to the solution; `--rref` for the reduced form |
+| `matvec` | A x | Matrix times vector; `--sicht spalte` for the column view |
+| `matmul` | A B | Matrix times matrix |
+| `inverse` | A | Inverse from (A \| I), with check |
+| `probe` | A x b | Check a solution by substitution |
+| `lu` | A | LU decomposition, with row swaps if needed |
+| `nullraum` | A | Null space |
+| `raeume` | A | The four fundamental subspaces |
+| `skalar` | a b | Dot product, lengths and angle |
+| `projektion` | a b | Projection of b onto a |
+| `quadrate` | A b | Least squares |
+| `qr` | A | Gram-Schmidt and QR decomposition |
+| `det` | A | Determinant; `--methode gauss`, `kofaktor` (cofactors, `--zeile 2` picks the row) or `formel` (formula) |
+| `eigen` | A | Eigenvalues and eigenvectors; `--diag` adds the diagonalization |
+| `definit` | A | Definiteness from the pivots |
+| `komplex` | "2,3" "1,-1" | Arithmetic with 2+3i and 1−i |
+| `svd` | A | Singular value decomposition |
+| `zeilenbild` | A b | Row picture: lines in 2D |
+| `vektoren` | v w … | Arrows in 2D; `--ziel "1 5"` shows a linear combination that reaches this target |
+| `frei` | lines | Free picture, calculates nothing |
 
-Optionen für alle Befehle: `--schritt 2` oder `--schritt 1-3` (0 ist die Aufgabe), `--offen` (ohne Aufdecken), `--fertig` (gleich gelöst), `--titel "…"`.
+## Options for all commands
 
-Freies Bild, `?1/2` zeigt erst `?` und nach dem Aufdecken 1/2:
+| Option | Meaning |
+|---|---|
+| `--schritt 2`, `--schritt 1-3` | Show only this step or range; 0 is the task itself |
+| `--offen` | Keep results hidden, without a reveal button |
+| `--fertig` | Show the results right away |
+| `--titel "…"` | Set your own title |
+
+## Free pictures
+
+Use `frei` for your own content in any language. `?2/3` first shows `?` and then reveals 2/3.
 
 ```html
 <pre class="rb">frei
-# Titel
-L = [1 0; ?1/2 1]
-blau: Text im Kasten
-> kleine Notiz
+# Title
+M = [5 0; ?2/3 7]
+blau: Text in a box
+> small note
 ---
-# nächster Schritt
-x = [1; 2]</pre>
+# Next step
+x = [4; 9]</pre>
 ```
 
-Die Farben kommen von der umgebenden Seite: Klassen `c-blue`, `c-teal`, `c-purple`, `c-pink`, `c-amber`, `c-coral`, `c-gray` für Kästen, `t`, `th`, `ts` für Text, `arr` für Linien, dazu CSS-Variablen wie `--text-primary`, `--text-accent` und `--border`.
+`---` starts the next step. Box colors are written as `blau:` and so on, with German color names.
 
-## Aufgabenblätter als PDF
+## Styling
 
-Im Ordner [`aufgabenblatt`](aufgabenblatt) liegt ein Python-Skript, das A4-Blätter mit Aufgaben und Platz zum Rechnen erstellt.
+Colors come from the surrounding page:
+
+- Boxes: classes `c-blue`, `c-teal`, `c-purple`, `c-pink`, `c-amber`, `c-coral`, `c-gray`
+- Text: classes `t`, `th`, `ts`
+- Lines: class `arr`
+- CSS variables such as `--text-primary`, `--text-accent` and `--border`
+
+## Printable worksheets
+
+The folder [`worksheet`](worksheet) contains a Python script that creates A4 PDFs with exercises and grid space for handwriting.

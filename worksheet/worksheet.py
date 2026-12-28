@@ -1,8 +1,9 @@
 """Create an A4 exercise PDF with grid space for handwriting.
 
-Usage: python3 aufgabenblatt.py tasks.json out.pdf
+Usage: python3 worksheet.py tasks.json out.pdf
 Requires: pip install matplotlib
 tasks.json: {"title": str, "subtitle": str, "start": int (first task number, optional), "tasks": [{"text": str, "math": [str, ...]}]}
+Optional labels: "task_label" (default "Task {n}") and "page_label" (default "Page {i} of {total}").
 Each task gets its own page. A "math" line is a mathtext string or a list of parts;
 a part is a mathtext string or a matrix given as a list of rows, e.g. [["1"], ["2"]].
 """
@@ -63,13 +64,13 @@ def page(pdf, data, i, task):
     ax.set_ylim(0, H)
     ax.axis("off")
     ax.text(M, H - 14, data["title"], fontsize=10, color="#555555")
-    ax.text(W - M, H - 14, f"Seite {i} von {len(data['tasks'])}", fontsize=10, color="#555555", ha="right")
+    ax.text(W - M, H - 14, data.get("page_label", "Page {i} of {total}").format(i=i, total=len(data["tasks"])), fontsize=10, color="#555555", ha="right")
     ax.plot([M, W - M], [H - 17, H - 17], color="#999999", lw=0.6)
     y = H - 28
     if i == 1 and data.get("subtitle"):
         ax.text(M, y, data["subtitle"], fontsize=10, color="#333333", va="top", linespacing=1.5)
         y -= 6 * (data["subtitle"].count("\n") + 1) + 6
-    ax.text(M, y, f"Aufgabe {data.get('start', 1) + i - 1}", fontsize=15, weight="bold", va="top")
+    ax.text(M, y, data.get("task_label", "Task {n}").format(n=data.get("start", 1) + i - 1), fontsize=15, weight="bold", va="top")
     y -= 10
     ax.text(M, y, task["text"], fontsize=12, va="top", linespacing=1.5)
     y -= 7 * (task["text"].count("\n") + 1) + 5
