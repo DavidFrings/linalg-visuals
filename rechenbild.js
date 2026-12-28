@@ -2,7 +2,7 @@
  *
  * Usage: write one command as text into an element with class "rb", then load this file.
  *   <pre class="rb">gauss "1 2; 3 4" "5 6" --schritt 1</pre>
- *   <script src="https://cdn.jsdelivr.net/gh/DavidFrings/rechenbild@v1.0.0/rechenbild.js"></script>
+ *   <script src="https://cdn.jsdelivr.net/gh/DavidFrings/rechenbild@COMMIT/rechenbild.js"></script>
  * See README.md for all commands and options. Labels in the pictures are German.
  */
 (function (root) {
