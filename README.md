@@ -4,7 +4,7 @@ Zeichnet Rechnungen der Linearen Algebra Schritt für Schritt als SVG, mit exakt
 
 ```html
 <pre class="rb">gauss "2 1; 1 1" "3 2"</pre>
-<script src="https://cdn.jsdelivr.net/gh/DavidFrings/rechenbild@v1.0.0/rechenbild.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/DavidFrings/rechenbild@b52d365f75d05a55f4e549b9a6d8b30de5fe069c/rechenbild.js"></script>
 ```
 
 Jedes Element mit der Klasse `rb` enthält einen Befehl und wird durch das Bild ersetzt. Offene Ergebnisse stehen als `?`, der Knopf „Ergebnis“ deckt sie auf.
